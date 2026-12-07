@@ -1,0 +1,129 @@
+name: Arriba Jump preview
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/arriba-jump-preview.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Convert verified gameplay recording to GIF
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          curl -fsSL 'https://api.github.com/repos/jonathanmesquita/jm-portfolio/git/blobs/0d2fb194cd2beb1c7284841904eeee549a2c6c03' | python3 -c 'import json,sys,base64; sys.stdout.buffer.write(base64.b64decode(json.load(sys.stdin)["content"]))' > /tmp/arriba-jump.mp4
+          for width in 480 400 320; do
+            ffmpeg -hide_banner -loglevel error -y -i /tmp/arriba-jump.mp4 -t 6 -filter_complex "fps=10,scale=$width:-1:flags=neighbor,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=none" -loop 0 assets/img/games/arriba-jump-preview.gif
+            if [ "$(stat -c%s assets/img/games/arriba-jump-preview.gif)" -lt 1048576 ]; then break; fi
+          done
+          test "$(stat -c%s assets/img/games/arriba-jump-preview.gif)" -lt 1048576
+      - name: Apply the existing CSS-only hover pattern
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          html = Path('index.html')
+          s = html.read_text()
+          if 'arte-preview-arriba' not in s:
+              old = '''              <img
+                class="arte"
+                src="/assets/img/games/arriba-jump.webp"
+                width="640"
+                height="250"
+                alt=""
+                loading="lazy"
+              />'''
+              new = '''              <div class="arte-preview arte-preview-arriba">
+                <img class="arte" src="/assets/img/games/arriba-jump.webp" width="640" height="250" alt="" loading="lazy" />
+              </div>'''
+              assert s.count(old) == 1
+              s = s.replace(old, new).replace('style.css?v=3', 'style.css?v=4')
+              html.write_text(s)
+          css = Path('assets/css/style.css')
+          s = css.read_text()
+          if '.arte-preview-arriba::after' not in s:
+              old = '''  .cartao:hover .arte-preview-jj::after,
+            .cartao:has(.botao:focus-visible) .arte-preview-jj::after {'''
+              # Match the existing rule with its original indentation.
+              old = '  .cartao:hover .arte-preview-jj::after,\n  .cartao:has(.botao:focus-visible) .arte-preview-jj::after {'
+              assert s.count(old) == 1
+              new = '''  .cartao:hover .arte-preview-arriba::after,
+            .cartao:has(.botao:focus-visible) .arte-preview-arriba::after {
+              background-color: var(--tinta);
+              background-image: url("/assets/img/games/arriba-jump-preview.gif");
+              opacity: 1;
+              transition: opacity 180ms ease;
+            }
+
+          '''.replace('\n          ', '\n')
+              s = s.replace(old, new + old)
+              css.write_text(s)
+          readme = Path('README.md')
+          s = readme.read_text()
+          if '### Prévia do Arriba Jump' not in s:
+              readme.write_text(s + '\n\n### Prévia do Arriba Jump\n\nO cartão usa a capa existente e um GIF de até seis segundos de gameplay real, convertido da gravação do catálogo do jm-portfolio (blob 0d2fb194cd2beb1c7284841904eeee549a2c6c03). O GIF aparece apenas ao passar o mouse ou focar o botão, em ponteiros finos e sem redução de movimento. O jogo permanece público.\n')
+          PY
+      - name: Install browser and validate
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm test
+      - name: Verify Arriba Jump hover
+        run: |
+          node --input-type=module <<'JS'
+          import { chromium } from 'playwright';
+          import { spawn } from 'node:child_process';
+          import assert from 'node:assert/strict';
+          const server = spawn('python3', ['-m','http.server','8787','--bind','127.0.0.1'], {stdio:'ignore'});
+          let browser;
+          try {
+            for (let i = 0; i < 50; i++) {
+              try { if ((await fetch('http://127.0.0.1:8787/')).ok) break; } catch {}
+              await new Promise(r=>setTimeout(r,100));
+            }
+            browser = await chromium.launch();
+            const page = await browser.newPage();
+            await page.goto('http://127.0.0.1:8787/');
+            const card = page.locator('article[aria-labelledby="t-arriba"]');
+            const media = card.locator('.arte-preview-arriba');
+            const bg = () => media.evaluate(e=>getComputedStyle(e,'::after').backgroundImage);
+            assert.equal(await bg(),'none');
+            await card.hover();
+            assert.match(await bg(),/arriba-jump-preview\.gif/);
+            const gif = await page.request.get('http://127.0.0.1:8787/assets/img/games/arriba-jump-preview.gif');
+            assert.equal(gif.status(),200);
+            assert.equal((await gif.body()).subarray(0,6).toString(),'GIF89a');
+            await page.mouse.move(0,0);
+            assert.equal(await bg(),'none');
+            await page.emulateMedia({reducedMotion:'reduce'});
+            await card.hover();
+            assert.equal(await bg(),'none');
+            const mobile = await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:390,height:844}});
+            await mobile.goto('http://127.0.0.1:8787/');
+            assert.equal(await mobile.locator('.arte-preview-arriba').evaluate(e=>getComputedStyle(e,'::after').backgroundImage),'none');
+          } finally {
+            await browser?.close();
+            server.kill();
+          }
+          JS
+      - name: Commit only after tests pass
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html assets/css/style.css assets/img/games/arriba-jump-preview.gif README.md
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "feat: add Arriba Jump gameplay hover preview"
+          git push origin HEAD:main
