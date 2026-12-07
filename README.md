@@ -144,3 +144,8 @@ deste repositório.
 ### Prévia do JJ
 
 O cartão usa a capa oficial `jj-continue-comigo-cover.webp` e um recorte de 6,7 s da tela de título original em `jj-continue-comigo-preview.gif`, sem capítulos nem diálogos. A prévia é exibida por CSS apenas com mouse ou foco visível do botão em dispositivos com ponteiro fino, respeitando `prefers-reduced-motion`. Em telas de toque a capa permanece estática. A vitrine não contém senha nem código do jogo; a proteção do destino é responsabilidade da implantação do jogo.
+
+
+### Prévia do Arriba Jump
+
+O cartão usa a capa existente e um GIF de até cinco segundos de gameplay real, convertido da gravação do catálogo do jm-portfolio (blob 0d2fb194cd2beb1c7284841904eeee549a2c6c03). O GIF aparece apenas ao passar o mouse ou focar o botão, em ponteiros finos e sem redução de movimento. O jogo permanece público.
