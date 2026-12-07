@@ -24,6 +24,7 @@ const TIPOS = {
   ".webp": "image/webp",
   ".png": "image/png",
   ".ico": "image/x-icon",
+  ".gif": "image/gif",
   ".woff2": "font/woff2",
   ".txt": "text/plain; charset=utf-8"
 };
@@ -349,4 +350,46 @@ test("o favicon declarado existe, tem os tamanhos certos e os ícones e robots.t
   assert.equal(apple.readUInt32BE(16), 180);
   assert.equal(apple.readUInt32BE(20), 180);
   assert.equal(apple[25], 2, "o apple-touch-icon deve ser RGB, sem transparência");
+});
+
+
+test("JJ: capa oficial, prévia somente no hover e fallback para movimento reduzido", async () => {
+  const { page, context, erros } = await abrir({ width: 1440, height: 900 });
+  try {
+    const card = page.locator('article[aria-labelledby="t-jj"]');
+    const media = card.locator(".arte-preview");
+    const bg = () => media.evaluate(el => getComputedStyle(el, "::after").backgroundImage);
+    assert.equal(await media.locator("img").getAttribute("src"), "/assets/img/games/jj-continue-comigo-cover.webp");
+    assert.equal(await bg(), "none");
+    await card.hover();
+    assert.match(await bg(), /jj-continue-comigo-preview\.gif/);
+    await page.mouse.move(0, 0);
+    assert.equal(await bg(), "none");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await card.hover();
+    assert.equal(await bg(), "none");
+    const gif = await fetch(base + "/assets/img/games/jj-continue-comigo-preview.gif");
+    assert.equal(gif.status, 200);
+    const bytes = Buffer.from(await gif.arrayBuffer());
+    assert.equal(bytes.subarray(0, 6).toString(), "GIF89a");
+    assert.ok(bytes.length < 1024 * 1024);
+    assert.match(await card.textContent(), /Projeto pessoal · Privado/);
+    assert.equal(await card.locator("a").count(), 1);
+    assert.deepEqual(erros, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test("JJ: em dispositivo de toque, a capa permanece estática", async () => {
+  const context = await navegador.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  try {
+    const page = await context.newPage();
+    await page.goto(base + "/");
+    const media = page.locator(".arte-preview-jj");
+    await media.tap();
+    assert.equal(await media.evaluate(el => getComputedStyle(el, "::after").backgroundImage), "none");
+  } finally {
+    await context.close();
+  }
 });

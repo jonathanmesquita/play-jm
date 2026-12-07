@@ -53,7 +53,7 @@ assets/
 │   ├── apple-touch-icon.png     180 px, fundo opaco (o iOS ignora transparência)
 │   └── controle-256.png         arte original, sem perda: de onde saem os outros tamanhos
 └── img/
-    ├── games/                   uma imagem por jogo (hoje: arriba-jump.webp, cortada do jogo)
+    ├── games/                   capas e prévias públicas dos jogos
     └── og.png                   imagem social 1200x630 (gerada por `npm run og`)
 404.html                         a página "Game Over" (a Vercel a serve em endereço que não existe)
 scripts/og/                      og.html (o modelo) e render.mjs (gera assets/img/og.png)
@@ -140,3 +140,7 @@ deste repositório.
 - [ ] Destrancar cada título quando houver o que mostrar (um por vez), com o gênero dele.
 - [ ] Versão de 16 px do ícone desenhada à mão (hoje ela vira uma mancha laranja com um ponto verde).
 - [ ] Inglês, se a página ganhar público fora do Brasil.
+
+### Prévia do JJ
+
+O cartão usa a capa oficial `jj-continue-comigo-cover.webp` e um recorte de 6,7 s da tela de título original em `jj-continue-comigo-preview.gif`, sem capítulos nem diálogos. A prévia é exibida por CSS apenas com mouse ou foco visível do botão em dispositivos com ponteiro fino, respeitando `prefers-reduced-motion`. Em telas de toque a capa permanece estática. A vitrine não contém senha nem código do jogo; a proteção do destino é responsabilidade da implantação do jogo.
