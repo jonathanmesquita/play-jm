@@ -22,12 +22,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y ffmpeg
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg
+          fi
           curl -fsSL 'https://api.github.com/repos/jonathanmesquita/jm-portfolio/git/blobs/0d2fb194cd2beb1c7284841904eeee549a2c6c03' | python3 -c 'import json,sys,base64; sys.stdout.buffer.write(base64.b64decode(json.load(sys.stdin)["content"]))' > /tmp/arriba-jump.mp4
-          for width in 480 400 320; do
-            ffmpeg -hide_banner -loglevel error -y -i /tmp/arriba-jump.mp4 -t 6 -filter_complex "fps=10,scale=$width:-1:flags=neighbor,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=none" -loop 0 assets/img/games/arriba-jump-preview.gif
-            if [ "$(stat -c%s assets/img/games/arriba-jump-preview.gif)" -lt 1048576 ]; then break; fi
+          for width in 480 400 320 256 224 192; do
+            ffmpeg -hide_banner -loglevel error -y -i /tmp/arriba-jump.mp4 -t 5 -filter_complex "fps=8,scale=$width:-1:flags=neighbor,split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none" -gifflags +transdiff -loop 0 assets/img/games/arriba-jump-preview.gif
+            bytes=$(stat -c%s assets/img/games/arriba-jump-preview.gif)
+            echo "GIF at ${width}px: ${bytes} bytes"
+            if [ "$bytes" -lt 1048576 ]; then break; fi
           done
           test "$(stat -c%s assets/img/games/arriba-jump-preview.gif)" -lt 1048576
       - name: Apply the existing CSS-only hover pattern
@@ -73,7 +77,7 @@ jobs:
           readme = Path('README.md')
           s = readme.read_text()
           if '### Prévia do Arriba Jump' not in s:
-              readme.write_text(s + '\n\n### Prévia do Arriba Jump\n\nO cartão usa a capa existente e um GIF de até seis segundos de gameplay real, convertido da gravação do catálogo do jm-portfolio (blob 0d2fb194cd2beb1c7284841904eeee549a2c6c03). O GIF aparece apenas ao passar o mouse ou focar o botão, em ponteiros finos e sem redução de movimento. O jogo permanece público.\n')
+              readme.write_text(s + '\n\n### Prévia do Arriba Jump\n\nO cartão usa a capa existente e um GIF de até cinco segundos de gameplay real, convertido da gravação do catálogo do jm-portfolio (blob 0d2fb194cd2beb1c7284841904eeee549a2c6c03). O GIF aparece apenas ao passar o mouse ou focar o botão, em ponteiros finos e sem redução de movimento. O jogo permanece público.\n')
           PY
       - name: Install browser and validate
         run: |
