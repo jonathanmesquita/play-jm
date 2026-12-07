@@ -27,7 +27,7 @@ jobs:
             sudo apt-get install -y ffmpeg
           fi
           curl -fsSL 'https://api.github.com/repos/jonathanmesquita/jm-portfolio/git/blobs/0d2fb194cd2beb1c7284841904eeee549a2c6c03' | python3 -c 'import json,sys,base64; sys.stdout.buffer.write(base64.b64decode(json.load(sys.stdin)["content"]))' > /tmp/arriba-jump.mp4
-          for width in 480 400 320 256 224 192; do
+          for width in 320 256 224 192; do
             ffmpeg -hide_banner -loglevel error -y -i /tmp/arriba-jump.mp4 -t 5 -filter_complex "fps=8,scale=$width:-1:flags=neighbor,split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none" -gifflags +transdiff -loop 0 assets/img/games/arriba-jump-preview.gif
             bytes=$(stat -c%s assets/img/games/arriba-jump-preview.gif)
             echo "GIF at ${width}px: ${bytes} bytes"
@@ -38,41 +38,26 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
           html = Path('index.html')
           s = html.read_text()
           if 'arte-preview-arriba' not in s:
-              old = '''              <img
-                class="arte"
-                src="/assets/img/games/arriba-jump.webp"
-                width="640"
-                height="250"
-                alt=""
-                loading="lazy"
-              />'''
-              new = '''              <div class="arte-preview arte-preview-arriba">
-                <img class="arte" src="/assets/img/games/arriba-jump.webp" width="640" height="250" alt="" loading="lazy" />
-              </div>'''
-              assert s.count(old) == 1
-              s = s.replace(old, new).replace('style.css?v=3', 'style.css?v=4')
+              pattern = r'(<article class="cartao" aria-labelledby="t-arriba">\s*)(<img\b[^>]*src="/assets/img/games/arriba-jump\.webp"[^>]*\/>)'
+              def wrap(match):
+                  return match.group(1) + '<div class="arte-preview arte-preview-arriba">\n                ' + match.group(2) + '\n              </div>'
+              s, n = re.subn(pattern, wrap, s)
+              assert n == 1, f'Expected one Arriba card, got {n}'
+              s = re.sub(r'style\.css\?v=(\d+)', lambda m: 'style.css?v=' + str(int(m.group(1)) + 1), s)
               html.write_text(s)
           css = Path('assets/css/style.css')
           s = css.read_text()
           if '.arte-preview-arriba::after' not in s:
-              old = '''  .cartao:hover .arte-preview-jj::after,
-            .cartao:has(.botao:focus-visible) .arte-preview-jj::after {'''
-              # Match the existing rule with its original indentation.
-              old = '  .cartao:hover .arte-preview-jj::after,\n  .cartao:has(.botao:focus-visible) .arte-preview-jj::after {'
-              assert s.count(old) == 1
-              new = '''  .cartao:hover .arte-preview-arriba::after,
-            .cartao:has(.botao:focus-visible) .arte-preview-arriba::after {
-              background-color: var(--tinta);
-              background-image: url("/assets/img/games/arriba-jump-preview.gif");
-              opacity: 1;
-              transition: opacity 180ms ease;
-            }
-
-          '''.replace('\n          ', '\n')
-              s = s.replace(old, new + old)
+              pattern = r'  \.cartao:hover \.arte-preview-jj::after,\s*\.cartao:has\(\.botao:focus-visible\) \.arte-preview-jj::after \{[^}]*\}'
+              def duplicate(match):
+                  original = match.group(0)
+                  return original.replace('arte-preview-jj', 'arte-preview-arriba').replace('jj-continue-comigo-preview.gif', 'arriba-jump-preview.gif') + '\n\n' + original
+              s, n = re.subn(pattern, duplicate, s)
+              assert n == 1, f'Expected one JJ hover rule, got {n}'
               css.write_text(s)
           readme = Path('README.md')
           s = readme.read_text()
