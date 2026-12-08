@@ -28,7 +28,7 @@ jobs:
           fi
           curl -fsSL 'https://api.github.com/repos/jonathanmesquita/jm-portfolio/git/blobs/0d2fb194cd2beb1c7284841904eeee549a2c6c03' | python3 -c 'import json,sys,base64; sys.stdout.buffer.write(base64.b64decode(json.load(sys.stdin)["content"]))' > /tmp/arriba-jump.mp4
           for width in 320 256 224 192; do
-            ffmpeg -hide_banner -loglevel error -y -i /tmp/arriba-jump.mp4 -t 5 -filter_complex "fps=8,scale=$width:-1:flags=neighbor,split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none" -gifflags +transdiff -loop 0 assets/img/games/arriba-jump-preview.gif
+            ffmpeg -hide_banner -loglevel error -y -i /tmp/arriba-jump.mp4 -t 5 -filter_complex "fps=8,crop=iw:trunc(iw*25/64/2)*2:0:0,scale=$width:-1:flags=neighbor,split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none" -gifflags +transdiff -loop 0 assets/img/games/arriba-jump-preview.gif
             bytes=$(stat -c%s assets/img/games/arriba-jump-preview.gif)
             echo "GIF at ${width}px: ${bytes} bytes"
             if [ "$bytes" -lt 1048576 ]; then break; fi
@@ -59,10 +59,21 @@ jobs:
               s, n = re.subn(pattern, duplicate, s)
               assert n == 1, f'Expected one JJ hover rule, got {n}'
               css.write_text(s)
+          # Fill the entire image area in both cards; keep the original bottom border.
+          s = css.read_text()
+          pattern = r'(\.arte-preview::after\s*\{[^}]*?background-size:\s*)contain(\s*;)'
+          s, n = re.subn(pattern, r'\g<1>cover\2', s)
+          if n:
+              css.write_text(s)
+              html.write_text(re.sub(r'style\.css\?v=(\d+)', lambda m: 'style.css?v=' + str(int(m.group(1)) + 1), html.read_text()))
+          assert re.search(r'\.arte-preview::after\s*\{[^}]*background-size:\s*cover;', s)
           readme = Path('README.md')
           s = readme.read_text()
           if '### Prévia do Arriba Jump' not in s:
               readme.write_text(s + '\n\n### Prévia do Arriba Jump\n\nO cartão usa a capa existente e um GIF de até cinco segundos de gameplay real, convertido da gravação do catálogo do jm-portfolio (blob 0d2fb194cd2beb1c7284841904eeee549a2c6c03). O GIF aparece apenas ao passar o mouse ou focar o botão, em ponteiros finos e sem redução de movimento. O jogo permanece público.\n')
+          s = readme.read_text()
+          if 'sem letterbox' not in s:
+              readme.write_text(s + '\nAs duas prévias preenchem a moldura (64:25) sem letterbox via CSS cover; a gravação do Arriba Jump é recortada no topo para excluir a área branca abaixo do tabuleiro.\n')
           PY
       - name: Install browser and validate
         run: |
@@ -93,7 +104,12 @@ jobs:
             assert.match(await bg(),/arriba-jump-preview\.gif/);
             const gif = await page.request.get('http://127.0.0.1:8787/assets/img/games/arriba-jump-preview.gif');
             assert.equal(gif.status(),200);
-            assert.equal((await gif.body()).subarray(0,6).toString(),'GIF89a');
+            const bytes = await gif.body();
+            assert.equal(bytes.subarray(0,6).toString(),'GIF89a');
+            assert.ok(Math.abs(bytes.readUInt16LE(6) / bytes.readUInt16LE(8) - 64 / 25) < 0.04, 'GIF matches card aspect ratio');
+            for (const selector of ['.arte-preview-arriba', '.arte-preview-jj']) {
+              assert.equal(await page.locator(selector).evaluate(e => getComputedStyle(e,'::after').backgroundSize), 'cover');
+            }
             await page.mouse.move(0,0);
             assert.equal(await bg(),'none');
             await page.emulateMedia({reducedMotion:'reduce'});
@@ -114,5 +130,5 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add index.html assets/css/style.css assets/img/games/arriba-jump-preview.gif README.md
           if git diff --cached --quiet; then exit 0; fi
-          git commit -m "feat: add Arriba Jump gameplay hover preview"
+          git commit -m "fix: remove hover preview letterboxing and crop Arriba gameplay"
           git push origin HEAD:main
